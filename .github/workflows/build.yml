@@ -1,0 +1,73 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows 11 (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish (self-contained, jeden plik)
+        run: >
+          dotnet publish windows/iDownloader/iDownloader.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o out/windows
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iDownloader-windows-x64
+          path: out/windows/iDownloader.exe
+          if-no-files-found: error
+
+  ios:
+    name: iOS (.ipa bez podpisu)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Zainstaluj XcodeGen
+        run: brew install xcodegen
+
+      - name: Wygeneruj projekt Xcode
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Zbuduj (bez podpisywania)
+        working-directory: ios
+        run: >
+          xcodebuild
+          -project iDownloader.xcodeproj
+          -scheme iDownloader
+          -configuration Release
+          -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_REQUIRED=NO
+          CODE_SIGN_IDENTITY=""
+          build
+
+      - name: Spakuj do .ipa
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/iDownloader.app Payload/
+          zip -qry iDownloader.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iDownloader-ios-unsigned
+          path: ios/iDownloader.ipa
+          if-no-files-found: error

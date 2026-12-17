@@ -1,0 +1,14 @@
+bin/
+obj/
+out/
+*.user
+.vs/
+
+ios/build/
+ios/*.xcodeproj/
+ios/Payload/
+ios/*.ipa
+ios/iDownloader/Info.plist
+xcuserdata/
+DerivedData/
+.DS_Store

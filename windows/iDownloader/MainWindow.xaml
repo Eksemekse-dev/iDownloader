@@ -1,0 +1,75 @@
+<Window x:Class="iDownloader.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="iDownloader" Width="560" Height="700" MinWidth="480"
+        WindowStartupLocation="CenterScreen"
+        AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="18">
+            <TextBlock Text="iDownloader" FontSize="24" FontWeight="SemiBold"/>
+            <TextBlock Text="Szybki transfer plików z Windows na iPhone'a przez kabel USB"
+                       Foreground="Gray" Margin="0,2,0,14" TextWrapping="Wrap"/>
+
+            <GroupBox Header="iPhone" Padding="8" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock x:Name="txtDevice" TextWrapping="Wrap" Text="Szukam iPhone'a…"/>
+                    <TextBlock Margin="0,6,0,0" Foreground="Gray" TextWrapping="Wrap"
+                               Text="Na telefonie uruchom aplikację iDownloader, odblokuj ekran i zostaw ją otwartą."/>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Plik" Padding="8" Margin="0,0,0,10">
+                <StackPanel>
+                    <Border BorderBrush="Gray" BorderThickness="1" CornerRadius="6" Padding="12">
+                        <TextBlock x:Name="txtFile" TextWrapping="Wrap" TextAlignment="Center"
+                                   Text="Przeciągnij plik tutaj albo kliknij „Wybierz plik”"/>
+                    </Border>
+                    <Button Content="Wybierz plik…" Margin="0,8,0,0" Padding="10,4"
+                            HorizontalAlignment="Left" Click="Browse_Click"/>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Header="Ustawienia" Padding="8" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Kompresja:" VerticalAlignment="Center" Margin="0,0,10,6"/>
+                    <ComboBox x:Name="cmbPack" Grid.Column="1" SelectedIndex="2" Margin="0,0,0,6">
+                        <ComboBoxItem Content="Wyłączona"/>
+                        <ComboBoxItem Content="Szybka"/>
+                        <ComboBoxItem Content="Mocna (zalecane)"/>
+                        <ComboBoxItem Content="Maksymalna (wolna, obciąża procesor)"/>
+                    </ComboBox>
+                    <TextBlock Text="Strumienie:" Grid.Row="1" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="cmbStreams" Grid.Row="1" Grid.Column="1" SelectedIndex="3">
+                        <ComboBoxItem Content="1"/>
+                        <ComboBoxItem Content="2"/>
+                        <ComboBoxItem Content="3"/>
+                        <ComboBoxItem Content="4"/>
+                        <ComboBoxItem Content="6"/>
+                        <ComboBoxItem Content="8"/>
+                    </ComboBox>
+                </Grid>
+            </GroupBox>
+
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                <Button x:Name="btnSend" Content="Wyślij na iPhone'a" Padding="16,6"
+                        IsEnabled="False" Click="Send_Click"/>
+                <Button x:Name="btnCancel" Content="Anuluj" Padding="16,6" Margin="8,0,0,0"
+                        IsEnabled="False" Click="Cancel_Click"/>
+            </StackPanel>
+
+            <ProgressBar x:Name="bar" Height="16" Minimum="0" Maximum="100"/>
+            <TextBlock x:Name="txtStats" Margin="0,6,0,10" TextWrapping="Wrap"/>
+
+            <TextBox x:Name="txtLog" Height="120" IsReadOnly="True" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" FontFamily="Consolas"/>
+        </StackPanel>
+    </ScrollViewer>
+</Window>
