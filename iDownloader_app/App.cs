@@ -1,1 +1,0 @@
-MainPage = new GuiMain();
