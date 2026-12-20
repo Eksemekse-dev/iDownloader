@@ -18,15 +18,54 @@ public sealed class Sender
     public int ChunkSize { get; init; } = Proto.DefaultChunk;
     public PackMode Pack { get; init; } = PackMode.Strong;
 
-    public async Task SendAsync(
-        string path,
+    static byte[] BuildManifest(IReadOnlyList<FileItem> files)
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        foreach (var f in files)
+        {
+            var p = Encoding.UTF8.GetBytes(f.RelPath);
+            if (p.Length == 0 || p.Length > ushort.MaxValue)
+                throw new IOException($"Zbyt długa ścieżka: {f.RelPath}");
+            w.Write((ushort)p.Length);
+            w.Write(p);
+            w.Write((ulong)f.Size);
+        }
+        w.Flush();
+        return ms.ToArray();
+    }
+
+    /// <summary>Wysyła całą paczkę plików. Zwraca nazwę folderu (z datą), który utworzył iPhone.</summary>
+    public async Task<string> SendAsync(
+        IReadOnlyList<FileItem> files,
         Func<CancellationToken, Task<Socket>> connect,
         IProgress<TransferStats> progress,
         CancellationToken ct)
     {
-        long size = new FileInfo(path).Length;
-        if (size == 0) throw new IOException("Plik jest pusty.");
-        uint chunks = (uint)((size + ChunkSize - 1) / ChunkSize);
+        if (files.Count == 0) throw new IOException("Nie wybrano żadnych plików.");
+
+        long size = files.Sum(f => f.Size);
+
+        // pliki niepuste, w kolejności; każdy zajmuje kolejne numery kawałków
+        var dataFiles = files.Where(f => f.Size > 0).ToArray();
+        var starts = new long[dataFiles.Length];
+        long chunks = 0;
+        for (int i = 0; i < dataFiles.Length; i++)
+        {
+            starts[i] = chunks;
+            chunks += (dataFiles[i].Size + ChunkSize - 1) / ChunkSize;
+        }
+        if (chunks >= Proto.EndIndex) throw new IOException("Zbyt duża paczka.");
+
+        FileItem Locate(long idx, out long local)
+        {
+            int i = Array.BinarySearch(starts, idx);
+            if (i < 0) i = ~i - 1;
+            local = idx - starts[i];
+            return dataFiles[i];
+        }
+
+        byte[] manifest = BuildManifest(files);
         byte[] session = Guid.NewGuid().ToByteArray();
 
         var sockets = new List<Socket>();
@@ -54,18 +93,18 @@ public sealed class Sender
 
         try
         {
-            // 1) połączenie kontrolne + metadane pliku
+            // 1) połączenie kontrolne + nagłówek paczki + manifest
             var control = await OpenAsync();
-            var name = Encoding.UTF8.GetBytes(Path.GetFileName(path));
-            var meta = new byte[Proto.HelloSize + 2 + name.Length + 16];
-            Hello(Proto.RoleControl).CopyTo(meta, 0);
+            var head = new byte[Proto.HelloSize + 4 + 4 + 4 + 8 + 4];
+            Hello(Proto.RoleControl).CopyTo(head, 0);
             int o = Proto.HelloSize;
-            BinaryPrimitives.WriteUInt16LittleEndian(meta.AsSpan(o), (ushort)name.Length); o += 2;
-            name.CopyTo(meta, o); o += name.Length;
-            BinaryPrimitives.WriteUInt64LittleEndian(meta.AsSpan(o), (ulong)size); o += 8;
-            BinaryPrimitives.WriteUInt32LittleEndian(meta.AsSpan(o), (uint)ChunkSize); o += 4;
-            BinaryPrimitives.WriteUInt32LittleEndian(meta.AsSpan(o), chunks);
-            await Proto.SendAllAsync(control, meta, ct);
+            BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(o), (uint)files.Count); o += 4;
+            BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(o), (uint)ChunkSize); o += 4;
+            BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(o), (uint)chunks); o += 4;
+            BinaryPrimitives.WriteUInt64LittleEndian(head.AsSpan(o), (ulong)size); o += 8;
+            BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(o), (uint)manifest.Length);
+            await Proto.SendAllAsync(control, head, ct);
+            await Proto.SendAllAsync(control, manifest, ct);
 
             var status = new byte[1];
             await Proto.ReadExactAsync(control, status, ct);
@@ -91,7 +130,6 @@ public sealed class Sender
             int skipPacking = 0; // ile kolejnych kawałków wysłać bez próby kompresji (dane nieściśliwe)
             int poorStreak = 0;
 
-            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             var clock = Stopwatch.StartNew();
 
             async Task Worker()
@@ -109,14 +147,25 @@ public sealed class Sender
                     if (idx >= chunks) break;
                     ct.ThrowIfCancellationRequested();
 
-                    long off = idx * ChunkSize;
-                    int len = (int)Math.Min(ChunkSize, size - off);
-                    int got = 0;
-                    while (got < len)
+                    var fi = Locate(idx, out long local);
+                    long off = local * ChunkSize;
+                    int len = (int)Math.Min(ChunkSize, fi.Size - off);
+
+                    try
                     {
-                        int n = RandomAccess.Read(file, rawBuf.AsSpan(got, len - got), off + got);
-                        if (n == 0) throw new IOException("Plik zmienił się w trakcie wysyłania.");
-                        got += n;
+                        using var h = File.OpenHandle(fi.FullPath, FileMode.Open, FileAccess.Read,
+                            FileShare.ReadWrite | FileShare.Delete);
+                        int got = 0;
+                        while (got < len)
+                        {
+                            int n = RandomAccess.Read(h, rawBuf.AsSpan(got, len - got), off + got);
+                            if (n == 0) throw new IOException("plik zmienił się w trakcie wysyłania");
+                            got += n;
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        throw new IOException($"Nie mogę odczytać pliku „{fi.RelPath}”: {ex.Message}");
                     }
 
                     byte flags = 0;
@@ -193,14 +242,21 @@ public sealed class Sender
                 catch (OperationCanceledException) { }
             });
 
+            string folderName;
             try
             {
-                await Task.WhenAll(Enumerable.Range(0, Math.Max(1, Streams)).Select(_ => Task.Run(Worker, ct)));
+                int workers = (int)Math.Min(Math.Max(1, Streams), Math.Max(1, chunks));
+                if (chunks > 0)
+                    await Task.WhenAll(Enumerable.Range(0, workers).Select(_ => Task.Run(Worker, ct)));
 
-                // 4) czekamy aż iPhone potwierdzi zapis całego pliku
-                var done = new byte[9];
+                // 4) czekamy aż iPhone potwierdzi zapis całej paczki i poda nazwę folderu
+                var done = new byte[9 + 2];
                 await Proto.ReadExactAsync(control, done, ct);
-                if (done[0] != 1) throw new IOException("iPhone nie potwierdził odbioru pliku.");
+                if (done[0] != 1) throw new IOException("iPhone nie potwierdził odbioru plików.");
+                int nameLen = BinaryPrimitives.ReadUInt16LittleEndian(done.AsSpan(9));
+                var nameBytes = new byte[nameLen];
+                if (nameLen > 0) await Proto.ReadExactAsync(control, nameBytes, ct);
+                folderName = Encoding.UTF8.GetString(nameBytes);
             }
             finally
             {
@@ -212,6 +268,7 @@ public sealed class Sender
             var total = clock.Elapsed;
             progress.Report(new TransferStats(fr, fw, size, fr / Math.Max(total.TotalSeconds, 0.001),
                 fw / Math.Max(total.TotalSeconds, 0.001), total, TimeSpan.Zero));
+            return folderName;
         }
         catch (Exception) when (ct.IsCancellationRequested)
         {

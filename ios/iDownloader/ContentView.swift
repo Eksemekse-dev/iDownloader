@@ -21,17 +21,17 @@ struct ContentView: View {
                 }
 
                 Section("Jak używać") {
-                    Text("Podłącz iPhone'a kablem do komputera, odblokuj ekran i zaufaj komputerowi. Uruchom iDownloader na Windowsie, wybierz plik i kliknij „Wyślij”. Zostaw tę aplikację otwartą na pierwszym planie do końca transferu.")
+                    Text("Podłącz iPhone'a kablem do komputera, odblokuj ekran i zaufaj komputerowi. Uruchom iDownloader na Windowsie, dodaj foldery lub pliki i kliknij „Wyślij”. Zostaw tę aplikację otwartą na pierwszym planie do końca transferu. Każda wysyłka trafia do nowego folderu z datą i godziną.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
-                if !rx.files.isEmpty {
+                if !rx.batches.isEmpty {
                     Section("Odebrane w tej sesji") {
-                        ForEach(rx.files) { f in
-                            VStack(alignment: .leading) {
-                                Text(f.name)
-                                Text(ByteCountFormatter.string(fromByteCount: f.size, countStyle: .file))
+                        ForEach(rx.batches) { b in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(b.folder)
+                                Text("\(b.fileCount) plików · \(ByteCountFormatter.string(fromByteCount: b.size, countStyle: .file))")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }

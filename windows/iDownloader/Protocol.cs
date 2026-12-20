@@ -3,24 +3,32 @@ using System.Net.Sockets;
 namespace iDownloader;
 
 /// <summary>
-/// Protokół iDownloader (wszystkie liczby little-endian).
+/// Protokół iDownloader v2 (wszystkie liczby little-endian).
 ///
 /// Każde połączenie zaczyna się od "hello" (21 B):
-///   "IDL1" | rola (0 = kontrolne, 1 = dane) | id sesji (16 B)
+///   "IDL2" | rola (0 = kontrolne, 1 = dane) | id sesji (16 B)
 ///
-/// Połączenie kontrolne dodatkowo wysyła:
-///   u16 długość nazwy | nazwa UTF-8 | u64 rozmiar pliku | u32 rozmiar kawałka | u32 liczba kawałków
+/// Połączenie kontrolne dodatkowo wysyła nagłówek paczki:
+///   u32 liczba plików | u32 rozmiar kawałka | u32 liczba kawałków (łącznie) | u64 suma bajtów | u32 długość manifestu
+/// a następnie manifest — dla każdego pliku (w kolejności):
+///   u16 długość ścieżki | ścieżka względna UTF-8 (separator "/") | u64 rozmiar pliku
+///
 /// iPhone odpowiada 1 bajtem statusu: 0 = OK, 1 = zajęty, 2 = brak miejsca, 3 = błędne dane.
-/// Po odebraniu całego pliku iPhone wysyła na połączeniu kontrolnym: 0x01 | u64 zapisane bajty.
+/// Kawałki są numerowane globalnie: pliki o rozmiarze > 0 idą po kolei, każdy zajmuje ceil(rozmiar / kawałek)
+/// kolejnych numerów. Puste pliki nie mają kawałków (iPhone tworzy je od razu).
+/// Wszystko ląduje na iPhonie w nowym folderze nazwanym datą i godziną odbioru.
+///
+/// Po zapisaniu całej paczki iPhone wysyła na połączeniu kontrolnym:
+///   0x01 | u64 suma bajtów | u16 długość nazwy folderu | nazwa folderu UTF-8
 ///
 /// Połączenia danych wysyłają ramki:
-///   u32 indeks kawałka (0xFFFFFFFF = koniec strumienia) | u8 flagi (bit0 = raw deflate)
+///   u32 numer kawałka (0xFFFFFFFF = koniec strumienia) | u8 flagi (bit0 = raw deflate)
 ///   | u32 rozmiar po rozpakowaniu | u32 rozmiar ładunku | ładunek
 /// </summary>
 public static class Proto
 {
     public const ushort Port = 52001;
-    public static readonly byte[] Magic = "IDL1"u8.ToArray();
+    public static readonly byte[] Magic = "IDL2"u8.ToArray();
     public const byte RoleControl = 0;
     public const byte RoleData = 1;
     public const uint EndIndex = 0xFFFFFFFF;

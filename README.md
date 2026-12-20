@@ -1,8 +1,11 @@
 # iDownloader
 
-Wysyłanie dużych plików z Windows 11 na iPhone'a **kablem USB (Lightning)**.
-Plik jest dzielony na kawałki 4 MB, wysyłany równolegle kilkoma strumieniami
-i (opcjonalnie) kompresowany, a iPhone rozpakowuje go i zapisuje w aplikacji Pliki.
+Wysyłanie dużych plików i **całych folderów** (z podfolderami) z Windows 11 na iPhone'a **kablem USB (Lightning)**.
+Dane są dzielone na kawałki 4 MB, wysyłane równolegle kilkoma strumieniami
+i (opcjonalnie) kompresowane, a iPhone rozpakowuje je i zapisuje w aplikacji Pliki.
+
+Każda wysyłka (dowolna liczba folderów i plików naraz) ląduje na iPhonie w nowym folderze
+nazwanym datą i godziną, np. `2026-12-20 16-04-12`, z zachowaną strukturą katalogów.
 
 ## Jak to działa
 
@@ -35,12 +38,20 @@ Zbudowane pliki są w zakładce **Actions → ostatni przebieg → Artifacts**:
 
 1. Podłącz iPhone'a, odblokuj, zaufaj komputerowi.
 2. Uruchom iDownloader na iPhonie i zostaw na pierwszym planie (ekran się nie wyłączy).
-3. Na Windowsie wybierz plik, kliknij **Wyślij na iPhone'a**.
-4. Plik pojawi się w **Pliki → Na moim iPhonie → iDownloader**.
+3. Na Windowsie dodaj foldery (**Dodaj foldery…**, można zaznaczyć wiele naraz) lub pliki
+   albo przeciągnij je na okno. Program policzy pliki i rozmiar razem z podfolderami.
+4. Kliknij **Wyślij na iPhone'a**.
+5. Wszystko pojawi się w **Pliki → Na moim iPhonie → iDownloader → *data i godzina***.
+
+Uwagi:
+- Foldery o tej samej nazwie (np. dwa „Zdjęcia” z różnych miejsc) dostaną numer: `Zdjęcia`, `Zdjęcia (2)`.
+- Puste foldery nie są przenoszone, tylko pliki (także puste).
+- Pliki, których nie da się odczytać (brak dostępu, otwarte w innym programie), są pomijane i wypisane w logu.
+- Po anulowaniu lub błędzie na iPhonie zostają tylko pliki odebrane w całości.
 
 ## Struktura
 
-- `windows/iDownloader` — aplikacja WPF (.NET 8)
+- `windows/iDownloader` — aplikacja WPF (.NET 8); `Scanner.cs` zbiera pliki z folderów, `Sender.cs` wysyła
 - `ios/` — aplikacja SwiftUI (projekt generowany przez XcodeGen z `project.yml`)
 - `.github/workflows/build.yml` — budowanie obu aplikacji
 
